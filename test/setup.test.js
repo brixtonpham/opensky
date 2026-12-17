@@ -151,6 +151,34 @@ test("a changed download is thrown away, and cancelling keeps what arrived", asy
   assert.equal(fs.existsSync(file), false);
 });
 
+test("cancelling during verification keeps the partial file and resumes into checking", async (t) => {
+  const file = path.join(folder(t), "model");
+  const stop = new AbortController();
+  await assert.rejects(
+    download(item, file, {
+      signal: stop.signal,
+      progress: (done, size) => done === size && stop.abort(),
+      request: async () => reply(body),
+    }),
+    { kind: "cancelled" },
+  );
+  assert.equal(fs.statSync(file + ".part").size, body.length);
+  const recheck = new AbortController();
+  const seen = [];
+  await assert.rejects(
+    download(item, file, {
+      signal: recheck.signal,
+      progress: (done, size) => (seen.push([done, size]), recheck.abort()),
+      request: assert.fail,
+    }),
+    { kind: "cancelled" },
+  );
+  assert.deepEqual(seen, [[body.length, body.length]]);
+  assert.equal(fs.existsSync(file), false);
+  await download(item, file, { request: assert.fail });
+  assert.deepEqual(fs.readFileSync(file), body);
+});
+
 function tar(entries) {
   const blocks = entries.map(([name, data, type = "0"]) => {
     const header = Buffer.alloc(512);
@@ -227,6 +255,28 @@ test("a stopped model download says so and keeps its place", async (t) => {
   });
   await device.download();
   assert.deepEqual(states.at(-1), ["stopped", 50]);
+  device.close();
+});
+
+test("cancelling a local model download during verification returns to idle", async (t) => {
+  const dir = folder(t);
+  const part = path.join(dir, model.files[0].name + ".part");
+  fs.writeFileSync(part, "");
+  fs.truncateSync(part, model.files[0].size - 10);
+  const states = [];
+  const device = new OnDevice({
+    folder: dir,
+    server: { available: () => true, close() {} },
+    changed: ({ state }) => {
+      states.push(state);
+      if (state === "checking") device.cancel();
+    },
+    request: async () => reply(Buffer.alloc(10), 206),
+  });
+  await device.download();
+  assert.ok(states.includes("checking"));
+  assert.equal(device.state().state, "idle");
+  assert.equal(fs.existsSync(part), true);
   device.close();
 });
 

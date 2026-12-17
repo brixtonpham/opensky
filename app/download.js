@@ -61,6 +61,7 @@ async function download(
         await handle.write(chunk);
         progress?.(have, size);
       }
+      signal?.throwIfAborted();
     } catch (error) {
       if (signal?.aborted) throw new DownloadError("cancelled");
       if (error instanceof DownloadError) throw error;
@@ -70,10 +71,19 @@ async function download(
       await handle.close();
     }
     if (have < size) throw new DownloadError("stopped");
+  } else {
+    if (signal?.aborted) throw new DownloadError("cancelled");
+    progress?.(size, size);
   }
   const hash = createHash(algorithm);
-  for await (const chunk of fs.createReadStream(part, { signal }))
-    hash.update(chunk);
+  try {
+    for await (const chunk of fs.createReadStream(part, { signal }))
+      hash.update(chunk);
+    signal?.throwIfAborted();
+  } catch (error) {
+    if (signal?.aborted) throw new DownloadError("cancelled");
+    throw error;
+  }
   if (hash.digest(encoding) !== digest) {
     fs.rmSync(part, { force: true });
     throw new DownloadError("changed");
