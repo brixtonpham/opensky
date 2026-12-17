@@ -115,8 +115,9 @@ function approve(
   const { step, frame, signal } = proposal;
   if (signal.aborted || pending) return Promise.resolve(false);
   const mac = process.platform === "darwin";
+  const hear = typeof listen === "function" ? listen : null;
   const words = question(proposal, tr, {
-    voice: !!listen,
+    voice: !!hear,
     keys: globalKeys ? (mac ? "⌘ ⇧ Return" : "Ctrl + Shift + Enter") : "",
   });
   const { picture, marker } = pictureOf(step, frame, proposal.item);
@@ -193,7 +194,7 @@ function approve(
         });
       // Start after the question is on screen. Only a whole “Allow” counts,
       // and paying, deleting and running commands can’t be allowed this way.
-      voice = listen?.({
+      voice = hear?.({
         words: { yes: words.yes, no: words.no },
         answer: (yes) => {
           if (pending !== panel) return;

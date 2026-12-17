@@ -316,7 +316,7 @@ const guard = new Guard({
       display: shared(),
       anchor: driver.gnome ? undefined : layout.anchor(),
       globalKeys: !driver.gnome,
-      listen: spoken && listenForAnswer,
+      listen: spoken ? listenForAnswer : undefined,
       onEnd: (why, question) => {
         answered = { why, question, effect: proposal.kind };
       },
